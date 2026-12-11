@@ -160,6 +160,110 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=',
 
 const COST=150;const T=[];const fmt=n=>n.toLocaleString('ru-RU');
 let S={money:500,morale:70,pop:0,cap:false,suit:false,debt:0,busy:false,over:false};
+
+// ---- облачные сохранения через Telegram + Cloudflare ----
+const CLOUD_API='https://ivangame5g.hindiefun.workers.dev';
+let cloudReady=false;
+let cloudSaveTimer=null;
+let cloudSaveQueue=Promise.resolve();
+
+function telegramInitData(){
+ const tg=window.Telegram&&window.Telegram.WebApp;
+ return tg&&typeof tg.initData==='string'?tg.initData:'';
+}
+
+function cloudSnapshot(){
+ return {
+  version:1,
+  state:{
+   money:S.money,morale:S.morale,pop:S.pop,
+   cap:!!S.cap,suit:!!S.suit,debt:S.debt
+  },
+  tracks:T.slice(-100),
+  wardrobe:W
+ };
+}
+
+function scheduleCloudSave(){
+ if(!cloudReady||!telegramInitData())return;
+ clearTimeout(cloudSaveTimer);
+ cloudSaveTimer=setTimeout(()=>{
+  const snapshot=cloudSnapshot();
+  cloudSaveQueue=cloudSaveQueue.then(async()=>{
+   const initData=telegramInitData();
+   if(!initData)return;
+   const res=await fetch(CLOUD_API+'/api/save',{
+    method:'POST',
+    headers:{
+     'Content-Type':'application/json',
+     'X-Telegram-Init-Data':initData
+    },
+    body:JSON.stringify({saveData:snapshot})
+   });
+   if(!res.ok)throw new Error('Cloud save failed: '+res.status);
+   const result=await res.json();
+   if(!result.success)throw new Error(result.error||'Cloud save failed');
+  }).catch(err=>console.error('[Cloud save]',err));
+ },500);
+}
+
+async function loadCloudSave(){
+ const initData=telegramInitData();
+ if(!initData){
+  console.warn('[Cloud save] Открой игру через Telegram, чтобы включить облачные сохранения.');
+  return;
+ }
+
+ try{
+  const res=await fetch(CLOUD_API+'/api/load',{
+   method:'POST',
+   headers:{
+    'Content-Type':'application/json',
+    'X-Telegram-Init-Data':initData
+   },
+   body:'{}'
+  });
+  const result=await res.json();
+  if(!res.ok||!result.success)throw new Error(result.error||('HTTP '+res.status));
+
+  if(result.exists&&result.saveData&&typeof result.saveData==='object'){
+   const data=result.saveData;
+   const state=data.state||data.S||{};
+   for(const key of ['money','morale','pop','debt']){
+    if(Number.isFinite(Number(state[key])))S[key]=Number(state[key]);
+   }
+   for(const key of ['cap','suit']){
+    if(typeof state[key]==='boolean')S[key]=state[key];
+   }
+   S.busy=false;
+   S.over=false;
+
+   if(Array.isArray(data.tracks)){
+    T.splice(0,T.length,...data.tracks.slice(-100).filter(t=>
+     t&&typeof t.name==='string'&&Number.isFinite(Number(t.pl))&&Number.isFinite(Number(t.lk))
+    ));
+   }
+
+   if(data.wardrobe&&typeof data.wardrobe==='object'){
+    const wardrobe=data.wardrobe;
+    if(wardrobe.owned&&typeof wardrobe.owned==='object'){
+     W.owned={starter:true,...wardrobe.owned};
+     if(wardrobe.selected&&SKINS[wardrobe.selected]&&W.owned[wardrobe.selected]){
+      W.selected=wardrobe.selected;
+     }
+     try{localStorage.setItem('ivan_wardrobe',JSON.stringify(W))}catch(e){}
+    }
+   }
+  }
+
+  cloudReady=true;
+  ui();
+  scheduleCloudSave(); // создаёт первое облачное сохранение для нового игрока
+ }catch(err){
+  console.error('[Cloud load]',err);
+ }
+}
+
 const SKINS={
  starter:{name:'Начальный скин',img:SKIN_STARTER,price:0,kind:'Бесплатный'},
  classic:{name:'Прикольный Иван',img:IMG,price:1500,kind:'За монеты'},
@@ -173,7 +277,7 @@ try{
   if(saved.selected&&SKINS[saved.selected]&&W.owned[saved.selected])W.selected=saved.selected;
  }
 }catch(e){}
-function saveWardrobe(){try{localStorage.setItem('ivan_wardrobe',JSON.stringify(W))}catch(e){}}
+function saveWardrobe(){try{localStorage.setItem('ivan_wardrobe',JSON.stringify(W))}catch(e){}scheduleCloudSave()}
 function updateSprites(){
  document.querySelectorAll('.sp').forEach(img=>{
   const skin=SKINS[W.selected]||SKINS.starter;
@@ -239,6 +343,7 @@ function closeSet(){$('set').classList.remove('on')}
 
 // ---- интерфейс ----
 function ui(){
+ scheduleCloudSave();
  $('mo').textContent=S.money;$('mo2').textContent='💰 '+S.money;$('po').textContent=S.pop;
  $('mb').style.width=S.morale+'%';$('mb').style.setProperty('--c',S.morale>50?'#4be38a':S.morale>25?'#ffd23f':'#ff5a5f');
  $('mt').textContent=S.morale+' / 100';
@@ -363,5 +468,5 @@ function check(){
  if(S.morale<=0&&!S.over){S.over=true;plate({icon:'😵',tag:'КОНЕЦ ИГРЫ',title:'Иван выгорел',desc:'Мораль на нуле. Иван ушёл из музыки…',btn:'Начать заново',cls:'lose'})}
 }
 try{Telegram.WebApp.ready();Telegram.WebApp.expand()}catch(e){}
-applyVol();ui();schedule();
+applyVol();ui();schedule();loadCloudSave();
 </script></body></html>
