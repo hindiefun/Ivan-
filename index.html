@@ -259,6 +259,7 @@ async function loadCloudSave(){
   cloudReady=true;
   ui();
   scheduleCloudSave(); // создаёт первое облачное сохранение для нового игрока
+  syncPurchases();
  }catch(err){
   console.error('[Cloud load]',err);
  }
@@ -308,19 +309,76 @@ function buyClassicSkin(){
  if(S.money<SKINS.classic.price){plate({icon:'💰',tag:'МАГАЗИН',title:'Не хватает монет',desc:'Для покупки «Прикольный Иван» нужно 1 500 монет.',btn:'Понятно'});return}
  S.money-=SKINS.classic.price;W.owned.classic=true;W.selected='classic';saveWardrobe();ui();renderWardrobe();
 }
-function buyStarSkin(){
- if(W.owned.underground)return;
+function grantUnderground(select){
+ W.owned.underground=true;
+ if(select)W.selected='underground';
+ saveWardrobe();ui();renderWardrobe();
+}
+async function starsApi(path,body){
+ const initData=telegramInitData();
+ if(!initData)throw new Error('Открой игру через Telegram');
+ const res=await fetch(CLOUD_API+path,{
+  method:'POST',
+  headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},
+  body:JSON.stringify(body||{})
+ });
+ const data=await res.json().catch(()=>({}));
+ if(!res.ok||!data.success)throw new Error(data.error||('HTTP '+res.status));
+ return data;
+}
+async function fetchPurchases(){
+ try{return (await starsApi('/api/purchases')).items||[]}catch(e){console.warn('[Purchases]',e);return null}
+}
+async function waitForPurchase(item){
+ for(let i=0;i<15;i++){
+  const items=await fetchPurchases();
+  if(items&&items.includes(item))return true;
+  await new Promise(r=>setTimeout(r,1000));
+ }
+ return false;
+}
+async function syncPurchases(){
+ const items=await fetchPurchases();
+ if(!items)return;
+ if(items.includes('underground')&&!W.owned.underground)grantUnderground(false);
+ // скин за Stars не может быть в гардеробе без оплаты
+ if(!items.includes('underground')&&W.owned.underground){
+  delete W.owned.underground;
+  if(W.selected==='underground')W.selected='starter';
+  saveWardrobe();ui();renderWardrobe();
+ }
+}
+let starBuying=false;
+async function buyStarSkin(){
+ if(W.owned.underground||starBuying)return;
  const tg=window.Telegram&&window.Telegram.WebApp;
- if(tg&&tg.openInvoice&&STARS_INVOICE_URL){
-  tg.openInvoice(STARS_INVOICE_URL,status=>{
-   if(status==='paid'){
-    W.owned.underground=true;W.selected='underground';saveWardrobe();ui();renderWardrobe();
-    plate({icon:'⭐',tag:'ПОКУПКА',title:'Скин получен!',desc:'«Бог андерграунда Иван» добавлен в гардероб.',btn:'Отлично',cls:'win'});
-   }
-  });
+ if(!tg||!tg.openInvoice||!telegramInitData()){
+  plate({icon:'⭐',tag:'ПОКУПКА STARS',title:'Открой игру в Telegram',desc:'Оплата Stars работает только внутри Telegram-бота.',btn:'Понятно'});
   return;
  }
- plate({icon:'⭐',tag:'ПОКУПКА STARS',title:'Оплата пока не подключена',desc:'Для реальной покупки за 50 Telegram Stars нужно подключить платёжный инвойс Telegram-бота. Скин не будет выдан до подтверждения оплаты.',btn:'Понятно'});
+ starBuying=true;
+ try{
+  const data=await starsApi('/api/invoice',{item:'underground'});
+  tg.openInvoice(data.link,async status=>{
+   try{
+    if(status==='paid'){
+     const ok=await waitForPurchase('underground');
+     if(ok){
+      grantUnderground(true);
+      plate({icon:'⭐',tag:'ПОКУПКА',title:'Скин получен!',desc:'«Бог андерграунда Иван» добавлен в гардероб.',btn:'Отлично',cls:'win'});
+     }else{
+      plate({icon:'⭐',tag:'ПОКУПКА',title:'Оплата прошла',desc:'Подтверждение задерживается. Закрой и снова открой игру — скин появится в гардеробе.',btn:'Ок'});
+     }
+    }else if(status==='failed'){
+     plate({icon:'⚠️',tag:'ПОКУПКА',title:'Оплата не прошла',desc:'Звёзды не списаны. Попробуй ещё раз.',btn:'Ок'});
+    }
+   }finally{starBuying=false}
+  });
+ }catch(err){
+  starBuying=false;
+  console.error('[Stars]',err);
+  plate({icon:'⚠️',tag:'ПОКУПКА STARS',title:'Не получилось создать счёт',desc:'Попробуй ещё раз чуть позже.',btn:'Ок'});
+ }
 }
 
 const $=id=>document.getElementById(id);
@@ -399,8 +457,24 @@ function spawn(){
  s.style.setProperty('--r',(Math.random()*80-40)+'deg');
  s.onanimationend=()=>s.remove();$('fx').appendChild(s);
 }
-const COM=[['джигурда','я тебе насру в ботинок!'],['Спуслан','я обожаю твои работы!!'],['Викусик5G','вернись ко мне...'],['Mr.Beast','закончи свою карьеру гнида'],['Obama','го фит'],
-['Тёма2007','бит огонь 🔥🔥🔥'],['ДашаХейтер','фу, кринж, удали'],['xX_Лёха_Xx','первый! лайк если ты тоже в 3 ночи'],['Бабушка_Нина','Ванечка, покушай хоть'],['Кирпич','это лучший трек года (мне 12)'],['ГлазурьFan','Глазированный тебя размотал'],['DJ_Пельмень','а где припев?'],['Гоша','слушаю на репите, помогите'],['NeoNikita','продался за кепку'],['ЛюбовьПетровна','что за шум, я звоню в полицию']];
+const COM=[
+['Джигурда','я тебе насру в ботинок!'],
+['Спуслан','я обожаю твои работы!!'],
+['Викусик5G','вернись ко мне...'],
+['Mr.Beast','закончи свою карьеру гнида'],
+['Obama','го фит'],
+['Жировой дракон','Я ГОЛОДНА! Я ХОЧУ ЕСТЬ!!'],
+['Жировой Голем','я тебя придушу своими сьюзи и смузи'],
+['Женя (жижа)','я тебе штанину обоссал уебок'],
+['Твоя мамаша','мне нравится то что ты делаешь ЧУВАК'],
+['Дайвинчик','Ты понравился 1 девушке, показать ее?'],
+['Дайвинчик','Ты не понравился 10 девушкам, показать их?'],
+['Катюха','я ненавижу твои работы'],
+['Bleood','stupid nga'],
+['Криминальный авторитет','бульдозер'],
+['Коллектор Пётр','Иван, мы знаем где ты записываешься'],
+['Нейросеть Борис','я проанализировал твой трек. мне жаль.'],
+['Сосед с 4 этажа','включишь ещё раз — я включу перфоратор']];
 const COL=['#ff7a7a','#7ad7ff','#ffd23f','#9bff7a','#d89bff','#ffa95c'];
 function addCom(){
  const f=$('feed'),c=COM[Math.floor(Math.random()*COM.length)],d=document.createElement('div');
