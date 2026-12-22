@@ -2942,7 +2942,7 @@ window.closeLb=()=>{$('lb').classList.remove('on');$('lb').setAttribute('aria-hi
 // например 'https://t.me/имя_бота/имя_приложения'. Друг, открыв такую ссылку, сразу попадёт к вводу кода.
 const INVITE_LINK='';
 const RR_STAKES=[[50,'#d63a42'],[100,'#2f7de1'],[500,'#8b4de0'],[1000,'#c99a00'],[5000,'#1f9d6a']];
-const RR_ERR={not_found:'Комната не найдена. Проверь код.',not_open:'Комната уже занята или закрыта.',self:'Это твоя собственная комната.',money:'Не хватает монет для этой ставки.',bad_stake:'Такой ставки нет.',busy:'Сервер занят, попробуй ещё раз.',unauthorized:'Не удалось подтвердить Telegram-аккаунт. Перезапусти игру.',active:'У тебя уже есть незавершённая комната.'};
+const RR_ERR={host_away:'Создатель комнаты сейчас не в игре. Попроси его открыть её и попробуй снова.',not_found:'Комната не найдена. Проверь код.',not_open:'Комната уже занята или закрыта.',self:'Это твоя собственная комната.',money:'Не хватает монет для этой ставки.',bad_stake:'Такой ставки нет.',busy:'Сервер занят, попробуй ещё раз.',unauthorized:'Не удалось подтвердить Telegram-аккаунт. Перезапусти игру.',active:'У тебя уже есть незавершённая комната.'};
 const rr={sub:'menu',room:null,seen:0,poll:0,q:[],run:false,pulling:false,busy:false,stake:100,peek:null,ang:0,deadline:0,endQueued:false,built:false};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const skinKey=k=>SKINS[k]?k:'starter';
@@ -3096,10 +3096,14 @@ function rrShowGame(){
 }
 
 /* ----- опрос сервера ----- */
+// свернули игру — в ожидании друга не подаём серверу сигнал «я тут»
+let rrAway=false;
+try{const w=window.Telegram&&window.Telegram.WebApp;if(w&&w.onEvent){w.onEvent('deactivated',()=>{rrAway=true});w.onEvent('activated',()=>{rrAway=false})}}catch(e){}
 function rrPollStart(){
  const id=++rr.poll;
  const tick=async()=>{
   if(id!==rr.poll)return;
+  if(rr.room&&rr.room.status==='waiting'&&(document.hidden||rrAway)){setTimeout(tick,1000);return}
   try{const d=await rrApi('state',{code:rr.room.code});if(id===rr.poll)rrApply(d.room)}catch(e){if(e.message==='not_found'&&id===rr.poll){rrPollStop();rr.room=null;rrPane('menu')}}
   if(id===rr.poll)setTimeout(tick,1000);
  };
