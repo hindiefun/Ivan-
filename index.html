@@ -2910,12 +2910,15 @@ window.openNick=()=>{
    h=(wait?sub('Отправь код другу')+`<div class="rr-code">${r.code}</div>`+btn('copy','📋 Копировать',1):sub(`Банк ${fmt(r.stake*2)} 💰`))+versus(r)+gap+(wait?'':r.ready[r.role]?sub('Ждём, пока друг нажмёт «Готово»'):btn('ready','Готово!'))+btn('leave','Отменить и вернуть ставку',1);
   }
   else if(r){
-   const foe=esc(r.names[r.role==='host'?'guest':'host']||'Соперник'),my=r.turn===r.role,end=r.status==='finished';
-   h=sub(`Банк ${fmt(r.stake*2)} 💰`)+sub(foe+(end&&r.theirScore!==null?' · '+r.theirScore:''))+cards(r.theirs,r.theirCount)+sub('Ты · '+r.myScore)+cards(r.mine)+gap;
-   if(end)h+=sub(r.winner==='draw'?'🤝 Ничья':r.winner===r.role?'🏆 Победа!':'💀 Проигрыш')+btn('menu','Ещё раз');
-   else h+=sub(`${my?'Твой ход':'Ходит соперник'} · ${r.turnLeft} с`)+(my?btn('hit','Взять карту')+btn('stand','Хватит',1):'')+btn('leave','Сдаться',1);
+   const f=r.role==='host'?'guest':'host',end=r.status==='finished',my=!end&&r.turn===r.role;
+   const me=esc(r.names[r.role]||myName()),foe=esc(r.names[f]||'Соперник');
+   const side=(name,score,list,note)=>`<div class="bj-side"><div class="bj-label"><em style="font-style:normal;text-transform:uppercase;overflow-wrap:anywhere">${name}</em> <span>${score}</span></div><div class="bj-cards">${list}</div><small>${note}</small></div>`;
+   const res=msg||(end?(r.winner==='draw'?'🤝 Ничья. Ставка возвращена.':r.winner===r.role?`🏆 Победа! Банк ${fmt(r.stake*2)} 💰 твой.`:`💀 Проигрыш. ${foe} забирает банк.`):`${my?'Твой ход':'Ходит '+foe} · <span id="bjoT"></span> с`);
+   h=`<div class="bj-head"><div class="bj-heading"><b>🃏 БЛЭКДЖЕК</b></div><div class="bj-bet"><small>СТАВКА</small><b>${fmt(r.stake)} 💰</b></div></div><div class="bj-table">${side(foe,end&&r.theirScore!==null?r.theirScore:'—',(r.theirs||Array(r.theirCount).fill(null)).map(c=>bjCard(c,!c)).join(''),'Карты соперника')}<div class="bj-divider"><span>VS</span></div>${side(me,r.myScore,r.mine.map(c=>bjCard(c)).join(''),'Твои карты')}</div><div class="bj-result">${res}</div><div class="bj-actions"><button class="alt" data-a="hit"${my?'':' disabled'}>➕ Взять карту</button><button class="alt" data-a="stand"${my?'':' disabled'}>✋ Хватит</button>${end?'<button id="bjoMain" data-a="menu">🃏 Ещё раз</button>':'<button class="alt" data-a="quit" style="grid-column:1/-1">🏳️ Сдаться</button>'}</div>`;
   }
-  o.innerHTML=h+`<div class="cz-hint">${msg}</div>`;
+  if(!h.startsWith('<div class="bj-head">'))h+=`<div class="cz-hint">${msg}</div>`;
+  if(o._h!==h){o._h=h;o.innerHTML=h}
+  const t=o.querySelector('#bjoT');if(t)t.textContent=r.turnLeft;
  }
  async function claim(){const d=await api('claim');if(d.payout>0)money(d.payout);return d}
  async function update(d){
@@ -2950,7 +2953,9 @@ window.openNick=()=>{
  }
  o.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b||busy)return;busy=true;
-  try{await act(b.dataset.a)}catch(x){msg=ERR[x.message]||'Нет связи с сервером. Попробуй ещё раз.';draw()}
+  let a=b.dataset.a;
+  if(a==='quit'){if(!confirm('Сдаться? Ставка достанется сопернику.')){busy=false;return}a='leave'}
+  try{await act(a)}catch(x){msg=ERR[x.message]||'Нет связи с сервером. Попробуй ещё раз.';draw()}
   busy=false;
  });
  let openMode;
@@ -2970,8 +2975,7 @@ window.openNick=()=>{
    if(screen==='pick'){hide();return back()}
    if(screen==='menu'){screen='pick';return draw()}
    if(screen==='join'||!room||room.status==='finished'){screen='menu';room=peek=null;return draw()}
-   if(room.status==='playing'&&!confirm('Выйти из игры? Это поражение: ставка достанется сопернику.'))return;
-   o.querySelector('[data-a="leave"]').click();
+   (o.querySelector('[data-a="quit"]')||o.querySelector('[data-a="leave"]'))?.click();
   };
   window.closeCasino=()=>{
    if(screen==='room')sendAway('/api/blackjack',room);
@@ -2984,6 +2988,7 @@ window.openNick=()=>{
  window.addEventListener('pagehide',gone);
  try{const w=window.Telegram.WebApp;w.onEvent('deactivated',gone);w.onEvent('activated',()=>{away=false})}catch(e){}
  setTimeout(hook,0);
+ for(const sh of [...document.styleSheets]){try{for(const rule of sh.cssRules){const t=rule.cssText;if(/#czBlackjack|#bjStart/.test(t))css.textContent+=t.replace(/#czBlackjack/g,'#czBjOnline').replace(/#bjStart/g,'#bjoMain')}}catch(e){}}
 })();
 
 /* ---------- навигация казино ---------- */
