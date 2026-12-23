@@ -996,7 +996,8 @@ body{background:radial-gradient(90% 45% at 0 0,#5b1f6e88,#0000),radial-gradient(
  <div class="sl"><div>🎵 Фоновая музыка <span id="bgv"></span></div><input type="range" id="bgr" min="0" max="100"></div>
  <div class="sl"><div>🎤 Звук записи трека <span id="tkv"></span></div><input type="range" id="tkr" min="0" max="100"></div>
  <label class="opt-toggle" for="optMode"><span><b>⚡ Режим оптимизации</b><small>Меньше нагрузки в рэп-батлах</small></span><input type="checkbox" id="optMode" onchange="setOptimization(this.checked)"></label>
- <button class="alt" id="resetAccountBtn" onclick="resetAccount()">♻️ Сбросить аккаунт</button>
+ <button class="alt" onclick="openNick()">👤 Сменить ник</button>
+<button class="alt" id="resetAccountBtn" onclick="resetAccount()">♻️ Сбросить аккаунт</button>
  <div class="don"><div class="tg">💎 ПОДДЕРЖАТЬ ГЕНИЯ-РАЗРАБОТЧИКА</div><div class="addr" id="ad"></div><div class="tg" style="letter-spacing:.5px">Адрес для перевода GRAM (ранее TON)</div><button class="alt" id="cpb" onclick="copyAddr()">Скопировать адрес</button></div>
  <button onclick="closeSet()">Готово</button></div></div>
 <div id="wardrobe" class="ovl">
@@ -1252,7 +1253,7 @@ function cloudSnapshot(){
   version:1,
   state:{
    money:S.money,morale:S.morale,pop:S.pop,
-   cap:!!S.cap,suit:!!S.suit,debt:S.debt,linUntil:S.linUntil||0
+   cap:!!S.cap,suit:!!S.suit,debt:S.debt,linUntil:S.linUntil||0,nick:S.nick||'',nickSet:!!S.nickSet
   },
   tracks:T.slice(-100),
   wardrobe:W,
@@ -1308,6 +1309,8 @@ async function loadCloudSave(){
    for(const key of ['money','morale','pop','debt']){
     if(Number.isFinite(Number(state[key])))S[key]=Number(state[key]);
    }
+   if(typeof state.nick==='string')S.nick=state.nick.slice(0,20);
+    S.nickSet=!!state.nickSet;
    for(const key of ['cap','suit']){
     if(typeof state[key]==='boolean')S[key]=state[key];
    }
@@ -1539,7 +1542,7 @@ async function resetAccount(){
  if(S.busy||adOn)return;
  if(!confirm('Сбросить весь игровой прогресс? Деньги, популярность, мораль, треки и купленные игровые предметы будут потеряны. Настройки звука останутся.'))return;
  // Сбрасываем только игровой прогресс; пользовательские настройки звука сохраняются.
- S={money:500,morale:70,pop:0,cap:false,suit:false,debt:0,busy:false,over:false,linUntil:0};
+ S={money:500,morale:70,pop:0,cap:false,suit:false,debt:0,busy:false,over:false,linUntil:0,nick:S.nick,nickSet:S.nickSet};
  T.splice(0,T.length);
  W={selected:'starter',owned:{starter:true}};
  try{localStorage.removeItem('ivan_wardrobe')}catch(e){}
@@ -2841,6 +2844,148 @@ window.bjStart=async()=>{if(bjBusy)return;if(bjHand&&!bjHand.done)return;if(bjBe
 window.bjHit=async()=>{if(!bjHand||bjHand.done||bjBusy)return;bjBusy=true;bjRender();await bjWait(170);bjHand.player.push(bjHand.deck.pop());const v=bjValue(bjHand.player);if(v>21){bjFinish('lose',`Перебор: ${v} очков. Ты проиграл ${fmt(bjBet)} 💰`,0);return}if(v===21){bjHand.message='У тебя 21! Дилер завершает ход…';bjRender();await bjWait(650);await bjDealer();return}bjBusy=false;bjHand.message='Твой ход: возьми карту или остановись.';bjRender()};
 window.bjStand=async()=>{if(!bjHand||bjHand.done||bjBusy)return;bjBusy=true;bjHand.message='Дилер обдумывает ход…';bjRender();await bjWait(800);await bjDealer()};
 
+/* ---------- ник и карточки игроков ---------- */
+const pcss=document.createElement('style');
+pcss.textContent=`.pc{--g:#ffd23f;position:relative;flex:0 0 auto;display:flex;align-items:center;gap:14px;margin:8px 14px;height:116px;padding:0 16px;border-radius:22px;border:2px solid var(--g);overflow:hidden;background:linear-gradient(115deg,color-mix(in srgb,var(--g) 38%,#1a1024),#1a1024 68%);box-shadow:0 0 14px color-mix(in srgb,var(--g) 40%,transparent),0 6px 0 #0007,inset 0 1px 0 #fff4}
+.pc:after{content:'';position:absolute;top:-40%;right:12%;width:34px;height:180%;background:#ffffff12;transform:rotate(24deg);box-shadow:52px 0 0 #ffffff0a}
+.pc.foe{--g:#ff4d6d}.pc img{height:108px;width:76px;object-fit:contain;align-self:flex-end;filter:drop-shadow(0 0 10px var(--g))}
+.pc b{display:block;font-size:22px;font-weight:900;color:#fff;text-shadow:0 2px 0 #000a;overflow-wrap:anywhere;text-align:left}
+.pc small{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:99px;background:#0008;color:#fff;font-weight:800}.pc small.ok{background:#1fae6b}
+.pc.empty{justify-content:center;border-style:dashed;color:#fff9;font-weight:800;box-shadow:none}
+.vs{flex:0 0 auto;display:flex;align-items:center;gap:12px;font:italic 900 34px/1 sans-serif;color:#ffd23f;text-shadow:0 3px 0 #a3172f,0 0 16px #ff4d6d}
+.vs:before,.vs:after{content:'';flex:1;height:2px;background:linear-gradient(90deg,transparent,#ffd23f)}.vs:after{transform:scaleX(-1)}`;
+document.head.appendChild(pcss);
+const pCard=(p,side,badge='')=>p?`<div class="pc ${side}"><img alt="" src="${SKINS[skinKey(p.skin)].img}"><div><b>${esc(p.name)}</b>${badge}</div></div>`:'<div class="pc foe empty">Ждём друга…</div>';
+function versus(r){
+ const o=r.role==='host'?'guest':'host';
+ const st=k=>r.status==='lobby'?(r.ready[k]?'<small class="ok">✓ Готов</small>':'<small>Не готов</small>'):'';
+ return pCard(r[r.role],'me',st(r.role))+'<div class="vs">VS</div>'+pCard(r[o],'foe',r[o]?st(o):'');
+}
+window.openNick=()=>{
+ closeSet();
+ const cost=S.nickSet?500:0,v=document.createElement('div');
+ v.style.cssText='position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:24px;background:radial-gradient(circle at 50% 30%,#4a1426,#140b16 70%)';
+ v.innerHTML=`<div style="text-align:center;font-size:26px;font-weight:900;color:#ffd23f">Смена ника</div>${pCard({skin:mySkin(),name:myName()},'me')}<input type="text" maxlength="20" placeholder="Новый ник" style="padding:16px;font-size:20px;text-align:center;border-radius:14px"><div class="cz-hint" style="text-align:center"></div><button style="flex:0 0 auto;height:56px">Сохранить${cost?' · 500 💰':''}</button><button class="alt" style="flex:0 0 auto;height:56px">Назад</button>`;
+ document.body.appendChild(v);
+ const input=v.querySelector('input'),msg=v.querySelector('.cz-hint'),[save,back]=v.querySelectorAll('button');
+ input.oninput=()=>{v.querySelector('.pc b').textContent=input.value.trim()||myName()};
+ back.onclick=()=>v.remove();
+ save.onclick=()=>{
+  const n=input.value.trim();
+  if(n.length<2||n===S.nick){msg.textContent='Введи новый ник от 2 до 20 символов';return}
+  if(S.money<cost){msg.textContent='Не хватает монет';return}
+  S.money-=cost;S.nick=n;S.nickSet=true;ui();scheduleCloudSave();v.remove();
+ };
+};
+
+/* ---------- блэкджек онлайн ---------- */
+(()=>{
+ const o=document.createElement('div');o.className='cz-view';o.id='czBjOnline';
+ $('czRoul').after(o);
+ const css=document.createElement('style');
+ css.textContent='#casino #czBjOnline.on{display:flex!important;flex-direction:column;gap:10px;overflow-y:auto}#casino #czRoul .rr-pane>button,#casino #czBjOnline>button{flex:0 0 auto!important;width:100%;height:56px!important;min-height:56px!important;max-height:56px!important;padding-top:0!important;padding-bottom:0!important}';
+ document.head.appendChild(css);
+ let away=false;
+ const sendAway=(path,r)=>{const init=telegramInitData();if(r&&r.status==='waiting'&&init)fetch(CLOUD_API+path,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-Telegram-Init-Data':init},body:JSON.stringify({op:'away',code:r.code})}).catch(()=>{})};
+ let room=null,timer=0,busy=false,screen='',msg='',peek=null,stake=100,code='';
+ const ERR={not_found:'Комната не найдена.',not_open:'Комната уже занята или закрыта.',self:'Это твоя комната.',host_away:'Создатель комнаты сейчас не в игре.',money:'Не хватает монет.',active:'У тебя уже есть комната.',not_turn:'Сейчас не твой ход.'};
+ const btn=(a,t,alt)=>`<button data-a="${a}"${alt?' class="alt"':''}>${t}</button>`;
+ async function api(op,body){
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),9000);
+  try{
+   const res=await fetch(CLOUD_API+'/api/blackjack',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','X-Telegram-Init-Data':telegramInitData()},body:JSON.stringify({op,nick:S.nick,skin:mySkin(),...body})});
+   const d=await res.json();if(!d.success)throw new Error(d.error);return d;
+  }finally{clearTimeout(to)}
+ }
+ const money=n=>{S.money+=n;ui();setBal(S.money,400)};
+ const cards=(list,hidden=0)=>`<div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;min-height:96px;margin:6px 0">${list?list.map(c=>bjCard(c)).join(''):Array(hidden).fill(bjCard(null,true)).join('')}</div>`;
+ function draw(){
+  const r=room,sub=t=>`<div class="cz-sub" style="text-align:center">${t}</div>`,gap='<div style="flex:1"></div>';
+  let h='';
+  if(screen==='pick')h=sub('С кем играем?')+btn('dealer','🎩 Против дилера')+btn('menu','👥 Онлайн с другом',1);
+  else if(screen==='menu')h=sub('Выбери ставку. Столько же поставит соперник, а победитель заберёт всё.')+'<div class="cz-chips" style="flex-wrap:wrap">'+RR_STAKES.map(([v,col])=>`<button class="cz-chip${v===stake?' on':''}" style="--c:${col}" data-a="s${v}">${v>=1000?v/1000+'k':v}</button>`).join('')+'</div>'+`<div class="cz-hint">Банк: ${fmt(stake*2)} 💰</div>`+pCard({skin:mySkin(),name:myName()},'me')+gap+btn('create','➕ Создать комнату')+btn('join','🔑 Войти по коду',1);
+  else if(screen==='join')h=sub('Введи код комнаты из 5 символов')+`<input type="text" id="bjoCode" maxlength="5" value="${code}" placeholder="K7M2Q" autocomplete="off" style="text-align:center;font-size:26px;letter-spacing:8px;font-weight:900;text-transform:uppercase">`+(peek?sub(`${esc(peek.host)} · ставка ${fmt(peek.stake)} 💰`)+btn('accept','Принять вызов'):btn('find','🔍 Найти комнату'));
+  else if(r&&(r.status==='waiting'||r.status==='lobby')){
+   const wait=r.status==='waiting';
+   h=(wait?sub('Отправь код другу')+`<div class="rr-code">${r.code}</div>`+btn('copy','📋 Копировать',1):sub(`Банк ${fmt(r.stake*2)} 💰`))+versus(r)+gap+(wait?'':r.ready[r.role]?sub('Ждём, пока друг нажмёт «Готово»'):btn('ready','Готово!'))+btn('leave','Отменить и вернуть ставку',1);
+  }
+  else if(r){
+   const foe=esc(r.names[r.role==='host'?'guest':'host']||'Соперник'),my=r.turn===r.role,end=r.status==='finished';
+   h=sub(`Банк ${fmt(r.stake*2)} 💰`)+sub(foe+(end&&r.theirScore!==null?' · '+r.theirScore:''))+cards(r.theirs,r.theirCount)+sub('Ты · '+r.myScore)+cards(r.mine)+gap;
+   if(end)h+=sub(r.winner==='draw'?'🤝 Ничья':r.winner===r.role?'🏆 Победа!':'💀 Проигрыш')+btn('menu','Ещё раз');
+   else h+=sub(`${my?'Твой ход':'Ходит соперник'} · ${r.turnLeft} с`)+(my?btn('hit','Взять карту')+btn('stand','Хватит',1):'')+btn('leave','Сдаться',1);
+  }
+  o.innerHTML=h+`<div class="cz-hint">${msg}</div>`;
+ }
+ async function claim(){const d=await api('claim');if(d.payout>0)money(d.payout);return d}
+ async function update(d){
+  const was=room&&room.status;room=d.room;
+  if(room.status==='finished'&&was!=='finished'){sfx(room.winner===room.role?'win':'chip');await claim()}
+  if(room.status==='cancelled'){await claim();room=null;screen='menu'}
+ }
+ async function poll(){
+  clearTimeout(timer);
+  if(!room||!['waiting','lobby','playing'].includes(room.status)||screen!=='room')return;
+  if(room.status==='waiting'&&(document.hidden||away)){timer=setTimeout(poll,1000);return}
+  if(!busy)try{const d=await api('state',{code:room.code});if(!busy&&screen==='room'){await update(d);draw()}}catch(e){}
+  clearTimeout(timer);timer=setTimeout(poll,1500);
+ }
+ function show(d){room=d.room;screen='room';draw();poll()}
+ async function act(a){
+  msg='';
+  if(a==='dealer'){screen='';o.classList.remove('on');$('czBlackjack').classList.add('on');return}
+  if(a==='copy'){await navigator.clipboard.writeText(room.code);msg='Код скопирован';return draw()}
+  if(a==='menu'||a==='join'){screen=a;room=peek=null;code='';return draw()}
+  if(a[0]==='s'&&+a.slice(1)){stake=+a.slice(1);return draw()}
+  if(a==='create'){
+   if(S.money<stake){msg=ERR.money;return draw()}
+   money(-stake);
+   try{show(await api('create',{stake}))}catch(e){money(stake);throw e}
+  }else if(a==='find'){code=o.querySelector('#bjoCode').value.trim().toUpperCase();peek=await api('peek',{code});draw()}
+  else if(a==='accept'){
+   const st=peek.stake;if(S.money<st){msg=ERR.money;return draw()}
+   money(-st);
+   try{show(await api('join',{code,money:S.money+st}))}catch(e){money(st);throw e}
+  }else{await update(await api(a,{code:room.code}));draw();poll()}
+ }
+ o.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]');if(!b||busy)return;busy=true;
+  try{await act(b.dataset.a)}catch(x){msg=ERR[x.message]||'Нет связи с сервером. Попробуй ещё раз.';draw()}
+  busy=false;
+ });
+ let openMode;
+ const hide=()=>{clearTimeout(timer);screen='';o.classList.remove('on')};
+ function hook(){
+  if(openMode||!window.czOpenMode)return;
+  openMode=window.czOpenMode;const back=window.czBack,close=window.closeCasino;
+  window.czOpenMode=m=>{
+   openMode(m);o.classList.remove('on');
+   if(m!=='blackjack')return;
+   $('czBlackjack').classList.remove('on');o.classList.add('on');screen='pick';room=null;msg='';draw();
+   if(telegramInitData())claim().then(d=>{if(d.room&&screen==='pick')show(d)}).catch(()=>{});
+  };
+  window.czBack=()=>{
+   if(!screen){o.classList.remove('on');return back()}
+   if(busy)return;
+   if(screen==='pick'){hide();return back()}
+   if(screen==='menu'){screen='pick';return draw()}
+   if(screen==='join'||!room||room.status==='finished'){screen='menu';room=peek=null;return draw()}
+   if(room.status==='playing'&&!confirm('Выйти из игры? Это поражение: ставка достанется сопернику.'))return;
+   o.querySelector('[data-a="leave"]').click();
+  };
+  window.closeCasino=()=>{
+   if(screen==='room')sendAway('/api/blackjack',room);
+   sendAway('/api/roulette',rr.room);
+   hide();close();
+  };
+ }
+ const gone=()=>{away=true;if(screen==='room')sendAway('/api/blackjack',room);if(openMode)sendAway('/api/roulette',rr.room)};
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)gone();else away=false});
+ window.addEventListener('pagehide',gone);
+ try{const w=window.Telegram.WebApp;w.onEvent('deactivated',gone);w.onEvent('activated',()=>{away=false})}catch(e){}
+ setTimeout(hook,0);
+})();
+
 /* ---------- навигация казино ---------- */
 function setView(v){
  view=v;
@@ -2881,7 +3026,7 @@ setInterval(()=>{
 
 /* ---------- лидерборд ---------- */
 let lbType='pop',lbReq=0;const lbCache={};
-const myName=()=>{const u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user;return u&&u.first_name?u.first_name:'Ты'};
+const myName=()=>{if(S.nick)return S.nick;const u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user;return u&&u.first_name?u.first_name:'Ты'};
 const lbVal=(t,v)=>(t==='money'?'💰 ':'🔥 ')+fmt(Number(v)||0);
 function lbRow(it,t,i){
  const r=Number(it.rank)||0,medal=r===1?'🥇':r===2?'🥈':r===3?'🥉':r?String(r):'–';
@@ -2960,7 +3105,7 @@ async function rrApi(op,body){
  if(!initData)throw new Error('tg');
  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),9000);
  try{
-  const res=await fetch(CLOUD_API+'/api/roulette',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},body:JSON.stringify({op,...(body||{})})});
+  const res=await fetch(CLOUD_API+'/api/roulette',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},body:JSON.stringify({op,nick:S.nick,...(body||{})})});
   const d=await res.json().catch(()=>({}));
   if(!res.ok||!d.success){const e=new Error(d.error||('http'+res.status));e.data=d;throw e}
   return d;
@@ -2985,7 +3130,7 @@ const miniCard=(skin,name,sub)=>`<img alt="" src="${SKINS[skinKey(skin)].img}"><
 /* ----- вход, меню ----- */
 async function rrEnter(){
  rrBuild();
- if(rr.room&&(rr.room.status==='playing'||rr.room.status==='waiting')){rrAttach(rr.room);return}
+ if(rr.room&&['waiting','lobby','playing'].includes(rr.room.status)){rrAttach(rr.room);return}
  rrPane('menu');
  const ok=!!telegramInitData();
  $('rrMenuBtns').style.display=ok?'flex':'none';$('rrNoTg').style.display=ok?'none':'';
@@ -3000,7 +3145,7 @@ window.rrGoCreate=()=>{
  if(S.money<RR_STAKES[0][0]){rrWarn('Не хватает монет','Минимальная ставка в рулетке — '+RR_STAKES[0][0]+' 💰. Заработай в студии 🎤');return}
  if(S.money<rr.stake){rr.stake=RR_STAKES.filter(s=>s[0]<=S.money).pop()[0]}
  rrStake(rr.stake);
- $('rrCreateCard').innerHTML=miniCard(mySkin(),myName(),'Твой скин в дуэли');
+ $('rrCreateCard').innerHTML=pCard({skin:mySkin(),name:myName()},'me');$('rrCreateCard').className='';
  rrPane('create');
 };
 window.rrStake=v=>{
@@ -3071,15 +3216,20 @@ function rrAttach(room){
  rr.q=[];rr.run=false;rr.endQueued=false;rr.pulling=false;
  resetGameUI();
  rr.room=room;rr.seen=room.shot;rr.deadline=Date.now()+room.turnLeft*1000;
- if(room.status==='waiting'){
-  $('rrCode').textContent=room.code;$('rrWaitMsg').textContent='';
-  $('rrWaitCard').innerHTML=miniCard(room.host.skin,room.host.name,`Ставка ${fmt(room.stake)} 💰 · банк ${fmt(room.stake*2)} 💰`);
-  rrPane('wait');rrPollStart();return;
- }
+  if(room.status==='waiting'||room.status==='lobby'){rrLobby(room);rrPane('wait');rrPollStart();return}
  rrShowGame();
  if(room.status==='playing'){rrPollStart();rrTurnUI();return}
  rr.endQueued=true;rr.q.push({type:'end',instant:true});rrDrain();   // уже закончена
 }
+function rrLobby(r){
+  $('rrCode').textContent=r.code;
+  const el=$('rrWaitCard');el.className='';el.style.cssText='display:flex;flex-direction:column;gap:10px';
+  const html=versus(r)+(r.status==='lobby'?(r.ready[r.role]?'<div class="cz-hint">Ждём друга…</div>':'<button style="flex:0 0 auto;height:56px" onclick="rrReady()">Готово!</button>'):'');
+  if(el.dataset.h!==html){el.dataset.h=html;el.innerHTML=html}
+  const w=r.status==='waiting';$('rrWait').style.overflowY='auto';
+  ['.rr-wait','.cz-sub','.rr-code','.row'].forEach(s=>document.querySelector('#rrWait '+s).style.display=w?'':'none');
+}
+window.rrReady=async()=>{try{rrApply((await rrApi('ready',{code:rr.room.code})).room)}catch(e){rrWarn('Не получилось',rrErrText(e))}};
 function rrShowGame(){
  const r=rr.room,me=r[r.role],op=r[other(r.role)];
  [['rrP0',me,'ТЫ'],['rrP1',op,'СОПЕРНИК']].forEach(([id,p,tag])=>{
@@ -3123,8 +3273,8 @@ function rrApply(room){
   if(prev.status==='finished'&&room.status!=='finished')return;
  }
  rr.room=room;rr.deadline=Date.now()+room.turnLeft*1000;
- if(room.status==='waiting')return;
- if(room.status==='cancelled'){rrPollStop();rr.room=null;rrPane('menu');rrClaim(true);return}
+ if(room.status==='waiting'||room.status==='lobby'){rrLobby(room);return}
+if(room.status==='cancelled'){rrPollStop();rr.room=null;rrPane('menu');rrClaim(true);return}
  if(rr.sub==='wait'&&room.status==='playing'){
   rr.seen=0;rr.endQueued=false;resetGameUI();rrShowGame();sfx('chip');hap('notificationOccurred','success');
   $('rrLog').textContent=room[other(room.role)].name+' вошёл в комнату. Начинаем!';
@@ -3251,7 +3401,7 @@ async function rrLeave(){
  rrPollStop();
  try{
   const d=await rrApi('leave',{code:r.code});
-  if(r.status==='waiting'){rr.room=null;rrPane('menu');const c=await rrApi('claim');if(c.payout>0)rrPay(c.payout);return}
+  if(r.status==='waiting'||r.status==='lobby'){rr.room=null;rrPane('menu');const c=await rrApi('claim');if(c.payout>0)rrPay(c.payout);return}
   rr.room=d.room;rrApply(d.room);
  }catch(e){rrWarn('Не удалось выйти',rrErrText(e));if(rr.room&&rr.room.status!=='finished')rrPollStart()}
 }
@@ -3399,6 +3549,35 @@ html body .bj-help-overlay .bj-help-panel .bj-help-close{position:absolute!impor
 @media(prefers-reduced-motion:reduce){html body .bj-help-overlay:not([hidden]),html body .bj-help-overlay .bj-help-panel{transition:none!important}}
 </style>
 
+<script id="winterJs">
+/* Зимний снег: с 25 декабря до 9 января (9-го уже выключен). Для проверки добавь ?winter к адресу. */
+(()=>{
+ const on=()=>{const d=new Date(),m=d.getMonth(),n=d.getDate();return /[?&]winter/.test(location.search)||(m===11&&n>=25)||(m===0&&n<9)};
+ const c=document.createElement('canvas'),x=c.getContext('2d');
+ c.setAttribute('aria-hidden','true');
+ c.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2147483000';
+ document.body.appendChild(c);
+ let W=0,H=0,last=0,show=on(),checked=0;
+ const flakes=Array.from({length:45},()=>({x:Math.random(),y:Math.random(),r:.8+Math.random()*1.8,p:Math.random()*6.28}));
+ const size=()=>{const k=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*k;c.height=H*k;x.setTransform(k,0,0,k,0,0)};
+ addEventListener('resize',size);size();
+ (function tick(t=0){
+  requestAnimationFrame(tick);
+  const dt=Math.min((t-last)/1000,.05);last=t;
+  if(t-checked>30000){checked=t;show=on()}
+  x.clearRect(0,0,W,H);
+  let battle=false;try{battle=!!(FR&&!FR.over)}catch(e){}
+  if(!show||battle)return;
+  x.fillStyle='#fff';
+  for(const f of flakes){
+   f.y+=(10+f.r*9)*dt/H;f.p+=dt*.8;
+   if(f.y*H>H+4){f.y=-4/H;f.x=Math.random()}
+   x.globalAlpha=.2+f.r*.16;
+   x.beginPath();x.arc(f.x*W+Math.sin(f.p)*12,f.y*H,f.r,0,6.29);x.fill();
+  }
+ })();
+})();
+</script>
 </body></html>
 
 <style id="cz-stake-cleanup">
