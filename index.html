@@ -1512,7 +1512,7 @@ function cloudSnapshot(){
   version:1,
   state:{
    money:S.money,morale:S.morale,pop:S.pop,
-   cap:!!S.cap,suit:!!S.suit,debt:S.debt,linUntil:S.linUntil||0,nick:S.nick||'',nickSet:!!S.nickSet,gems:S.gems||0,paid:S.paid||0,chests:S.chests||0,claimed:S.claimed||[],gear:S.gear||{},day:S.day||null,week:S.week||null,got:S.got||[]
+   cap:!!S.cap,suit:!!S.suit,debt:S.debt,linUntil:S.linUntil||0,nick:S.nick||'',nickSet:!!S.nickSet,gr:S.gr||[],gems:S.gems||0,paid:S.paid||0,chests:S.chests||0,claimed:S.claimed||[],gear:S.gear||{},day:S.day||null,week:S.week||null,got:S.got||[]
   },
   tracks:T.slice(-100),
   wardrobe:W,
@@ -1576,6 +1576,7 @@ async function loadCloudSave(){
    for(const k of ['gems','paid','chests'])S[k]=Math.max(0,Number(state[k])||0);
    S.claimed=Array.isArray(state.claimed)?state.claimed:[];
     S.got=Array.isArray(state.got)?state.got:[];
+S.gr=Array.isArray(state.gr)?state.gr:[];
     S.week=state.week&&state.week.p&&Array.isArray(state.week.c)?state.week:null;
    S.day=state.day&&Array.isArray(state.day.bought)&&Array.isArray(state.day.deals)?state.day:null;
    S.gear={};for(const k of ['mic','pc','mon'])S.gear[k]=Math.max(0,Math.min(4,Number(state.gear&&state.gear[k])|0));
@@ -4392,6 +4393,62 @@ ui();
 #fl .card2 .ok{color:var(--ok);font:20px var(--hd)}
 #fl .tier.no .card2{opacity:.6;box-shadow:none}
 </style>
+<script>
+/* подарки, акции из бота и бан */
+(()=>{
+const origFetch=window.fetch.bind(window);
+window.fetch=async(...a)=>{const r=await origFetch(...a);if(r.status===403&&String(a[0]).startsWith(CLOUD_API))r.clone().json().then(j=>{if(j.error==='banned')document.body.innerHTML='<div style="position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#14080c;color:#fff;font:700 22px sans-serif;padding:24px">🚫<br>Аккаунт заблокирован</div>'}).catch(()=>{});return r};
+let promos=[],busy=false;
+const NAMES={money:'монет',gems:'кристаллов',chests:'ящиков',pop:'популярности',morale:'морали'};
+const label=p=>p.kind==='skin'?SKINS[p.value].name:fmt(+p.value)+' '+NAMES[p.kind];
+function apply(d){
+ promos=d.promos;
+ const got=[];
+ for(const g of d.grants){
+  if((S.gr||[]).includes(g.id))continue;
+  if(g.kind==='skin'){W.owned[g.value]=true;saveWardrobe()}
+  else if(g.kind==='morale')S.morale=clamp(S.morale+Number(g.value));
+  else S[g.kind]=(Number(S[g.kind])||0)+Number(g.value);
+  if(g.cost_kind==='money'||g.cost_kind==='gems')S[g.cost_kind]=Math.max(0,(S[g.cost_kind]||0)-g.cost);
+  S.gr=[...(S.gr||[]),g.id];got.push(g);
+ }
+ if(got.length){ui();scheduleCloudSave();plate({icon:'🎁',tag:'ПОДАРОК',title:got.length>1?'Подарки получены':got[0].title,desc:got.map(label).join(', '),btn:'Забрать',cls:'good'})}
+ if($('shop').classList.contains('on'))renderShop();
+}
+async function inbox(body){
+ if(!cloudReady||!telegramInitData())return;
+ apply(await starsApi('/api/inbox',body||{}));
+}
+window.claimPromo=async id=>{
+ const p=promos.find(x=>x.id===id);if(!p||busy)return;
+ if((p.cur==='money'||p.cur==='gems')&&(S[p.cur]||0)<p.price){plate({icon:'⚠️',tag:'АКЦИЯ',title:'Не хватает',desc:'Нужно '+fmt(p.price)+' '+NAMES[p.cur],btn:'Ок'});return}
+ busy=true;
+ try{
+  if(p.cur!=='stars')await inbox({claim:id});
+  else{
+   const d=await starsApi('/api/invoice',{item:'promo_'+id});
+   window.Telegram.WebApp.openInvoice(d.link,async st=>{
+    if(st!=='paid')return;
+    for(let i=0;i<8;i++){try{await inbox({claim:id});return}catch(e){await new Promise(r=>setTimeout(r,1500))}}
+   });
+  }
+ }catch(e){console.warn('[Promo]',e)}finally{busy=false}
+};
+const orig=specCards;
+specCards=function(){
+ const mine=promos.filter(p=>p.ends>Date.now()&&!(p.kind==='skin'&&W.owned[p.value])).map(p=>{
+  const art=p.kind==='skin'?`<img src="${SKINS[p.value].img}" alt="" draggable="false">`:`<div class="xmas-art">${p.kind==='chests'&&window.boxArt?boxArt(0):'<div style="font-size:64px">'+({money:'💰',gems:'💎',pop:'🔥',morale:'🙂',chests:'📦'})[p.kind]+'</div>'}</div>`;
+  const cost=p.cur==='free'?'Бесплатно':p.cur==='stars'?'⭐ '+p.price:p.cur==='gems'?fmt(p.price)+SHOP_GEM:fmt(p.price)+' 💰';
+  return `<div class="of-special-card of-skin" style="--rarity:#ffc83d;--rarity-dark:#c2650f"><span class="of-tag">АКЦИЯ</span>${art}<b>${p.title}</b><small>${label(p)}</small>${tmr(p.ends)}<button onclick="claimPromo(${p.id})">${cost}</button></div>`;
+ }).join('');
+ const base=orig();
+ if(!mine)return base;
+ return base?base.replace('<div class="of-specials">','<div class="of-specials">'+mine):`<div class="of-specials">${mine}</div>`;
+};
+const tick=()=>inbox().catch(()=>{});
+setTimeout(tick,3000);setInterval(tick,20000);
+})();
+</script>
 </body></html>
 
 <style id="cz-stake-cleanup">
