@@ -5511,6 +5511,19 @@ function nbCheck(){
 }
 setInterval(nbCheck,1500);
 </script>
+<style id="tgFull">
+:root{--ui-top:max(env(safe-area-inset-top,0px),calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)))}
+html.tg-full{padding-top:var(--ui-top)!important;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px))!important}
+html.tg-full body{height:100%!important;min-height:0!important}
+html.tg-full #loader .ld-fg{top:calc(var(--ui-top) - 20px);background-size:contain;background-position:center top}
+</style>
+<script>
+(()=>{const w=window.Telegram&&Telegram.WebApp;if(!w)return;
+const f=()=>document.documentElement.classList.toggle('tg-full',!!w.isFullscreen);
+try{w.disableVerticalSwipes()}catch(e){}
+try{w.onEvent('fullscreenChanged',f);w.requestContentSafeArea&&w.isVersionAtLeast('8.0')&&(w.requestSafeArea(),w.requestContentSafeArea())}catch(e){}
+f()})();
+</script>
 </body></html>
 
 <style id="cz-stake-cleanup">
