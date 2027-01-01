@@ -4562,7 +4562,7 @@ function roll(){
  if(rar&&Math.random()<[0,.08,.16][rar]){const g=rar===1?rnd(3,9):rnd(9,20);S.gems=(S.gems||0)+g;items.push(['g',g])}
  const pool=[['classic'],['classic','jail','cheblya'],['soundcloud','bleod','kingcasino','jail','cheblya']][rar].filter(k=>!W.owned[k]);
  if(rar===2&&pool.length&&Math.random()<.02){const k=pool[rnd(0,pool.length-1)];W.owned[k]=true;saveWardrobe();items.push(['s',k])}
-  if(Math.random()<[.2,.28,.4][rar]){const t=[1,rnd(1,2),rnd(2,4)][rar];S.tickets=(S.tickets||0)+t;items.push(['t',t])}
+  if(Math.random()<[.05,.1,.25][rar]){const t=[1,1,rnd(1,2)][rar];S.tickets=(S.tickets||0)+t;items.push(['t',t])}
  return items;
 }
 $('chestO').onclick=()=>{
